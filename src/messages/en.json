@@ -1,0 +1,70 @@
+{
+  "nav": {
+    "home": "Home",
+    "rates": "Rates",
+    "doctors": "Doctors",
+    "about": "About",
+    "contact": "Contact",
+    "language": "Language"
+  },
+  "hero": {
+    "viewRates": "View Rate Card",
+    "contactUs": "Contact Information",
+    "lastUpdated": "Last updated"
+  },
+  "rates": {
+    "title": "Service Rate Card",
+    "subtitle": "Published charges as provided by this establishment.",
+    "searchPlaceholder": "Search tests, consultations, or services...",
+    "allCategories": "All categories",
+    "serviceName": "Service",
+    "category": "Category",
+    "charge": "Charge (INR)",
+    "unit": "Unit",
+    "notes": "Inclusions / Notes",
+    "free": "Free",
+    "contactForPrice": "Contact establishment",
+    "noResults": "No services matched your search.",
+    "empty": "No rates have been published yet.",
+    "resultsCount": "{count} services listed"
+  },
+  "doctors": {
+    "title": "Doctors & Specialists",
+    "registration": "Reg. No.",
+    "empty": "Doctor profiles are not listed for this establishment."
+  },
+  "facilities": {
+    "title": "Facilities & Departments"
+  },
+  "contact": {
+    "title": "Contact & Hours",
+    "address": "Address",
+    "phone": "Phone",
+    "email": "Email",
+    "hours": "Opening Hours",
+    "closed": "Closed",
+    "openMap": "Open location in external map"
+  },
+  "days": {
+    "0": "Sunday",
+    "1": "Monday",
+    "2": "Tuesday",
+    "3": "Wednesday",
+    "4": "Thursday",
+    "5": "Friday",
+    "6": "Saturday"
+  },
+  "footer": {
+    "registration": "Registration",
+    "authority": "Authority",
+    "poweredBy": "Website hosted on",
+    "disclaimer": "Information and prices on this page are published by the establishment. This is an informational website, not a medical record or emergency service."
+  },
+  "status": {
+    "previewBanner": "PREVIEW MODE — Unpublished draft content. Not indexed by search engines.",
+    "notFoundTitle": "Website not found",
+    "notFoundBody": "No active published website is configured for this address.",
+    "suspendedTitle": "Website temporarily unavailable",
+    "suspendedBody": "This establishment website is currently unavailable."
+  }
+}
