@@ -24,8 +24,8 @@ import {
   safeExternalUrlSchema,
   slugSchema,
   type EstablishmentType,
-  type Locale,
 } from "@/lib/validation";
+import { getTemplate, TEMPLATE_IDS } from "@/lib/templates";
 import type { EstablishmentScope, OrgAuthContext } from "@/lib/authz";
 import { recordAudit } from "@/modules/audit";
 
@@ -44,10 +44,12 @@ export const createEstablishmentSchema = z.object({
     .optional()
     .or(z.literal("")),
   phone: phoneSchema.optional().or(z.literal("")),
+  whatsappNumber: phoneSchema.optional().or(z.literal("")),
   email: z.string().trim().email().optional().or(z.literal("")),
   mapUrl: safeExternalUrlSchema.optional().default(""),
   publicRegistrationNumber: z.string().trim().max(100).optional().default(""),
   authority: z.string().trim().max(160).optional().default(""),
+  templateId: z.enum(TEMPLATE_IDS).optional().default("clinical-calm"),
 });
 
 export const updateEstablishmentSchema = z.object({
@@ -66,6 +68,7 @@ export const updateEstablishmentSchema = z.object({
     .or(z.literal("")),
   mapUrl: safeExternalUrlSchema.optional(),
   phone: phoneSchema.optional().or(z.literal("")),
+  whatsappNumber: phoneSchema.optional().or(z.literal("")),
   email: z.string().trim().email().optional().or(z.literal("")),
   contactVisibility: z.boolean().optional(),
   publicRegistrationNumber: z.string().trim().max(100).optional(),
@@ -153,6 +156,7 @@ export async function createEstablishment(
         pincode: parsed.pincode ?? "",
         mapUrl: parsed.mapUrl,
         phone: parsed.phone ?? "",
+        whatsappNumber: parsed.whatsappNumber ?? "",
         email: parsed.email ?? "",
         publicRegistrationNumber: parsed.publicRegistrationNumber,
         authority: parsed.authority,
@@ -163,12 +167,16 @@ export async function createEstablishment(
       })
       .returning();
 
-    // Default site settings
+    // Default site settings initialized from chosen healthcare template's 3-color palette
+    const tpl = getTemplate(parsed.templateId);
     await tx.insert(siteSettings).values({
       id: `set_${crypto.randomUUID()}`,
       tenantId: ctx.tenantId,
       establishmentId: estId,
-      brandColor: hexColorSchema.parse("#0f766e"),
+      templateId: tpl.id,
+      brandColor: hexColorSchema.parse(tpl.colors.primary),
+      secondaryColor: hexColorSchema.parse(tpl.colors.secondary),
+      accentColor: hexColorSchema.parse(tpl.colors.accent),
       defaultLocale: "en",
       enabledLocales: ["en", "mr", "hi"],
       layoutVersion: 1,
@@ -233,7 +241,7 @@ export async function createEstablishment(
         slug: tpl.slug,
         sortOrder: i,
       });
-      for (const locale of ["en", "mr", "hi"] as Locale[]) {
+      for (const locale of ["en", "mr", "hi"] as const) {
         await tx.insert(rateCategoryTranslations).values({
           id: `rct_${crypto.randomUUID()}`,
           tenantId: ctx.tenantId,
@@ -323,6 +331,7 @@ export async function updateEstablishment(
         ...(parsed.pincode !== undefined ? { pincode: parsed.pincode } : {}),
         ...(parsed.mapUrl !== undefined ? { mapUrl: parsed.mapUrl } : {}),
         ...(parsed.phone !== undefined ? { phone: parsed.phone } : {}),
+        ...(parsed.whatsappNumber !== undefined ? { whatsappNumber: parsed.whatsappNumber } : {}),
         ...(parsed.email !== undefined ? { email: parsed.email } : {}),
         ...(parsed.contactVisibility !== undefined
           ? { contactVisibility: parsed.contactVisibility }

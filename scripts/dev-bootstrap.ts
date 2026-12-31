@@ -156,6 +156,12 @@ ALTER DEFAULT PRIVILEGES FOR ROLE niventra_migrator IN SCHEMA public
   GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO niventra_app;
 ALTER DEFAULT PRIVILEGES FOR ROLE niventra_migrator IN SCHEMA public
   GRANT USAGE, SELECT ON SEQUENCES TO niventra_app;
+CREATE SCHEMA IF NOT EXISTS pgboss AUTHORIZATION niventra_migrator;
+GRANT USAGE ON SCHEMA pgboss TO niventra_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE niventra_migrator IN SCHEMA pgboss
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO niventra_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE niventra_migrator IN SCHEMA pgboss
+  GRANT USAGE, SELECT ON SEQUENCES TO niventra_app;
 `;
   const tmpSql = path.join(PGDATA, "_init_roles.sql");
   fs.writeFileSync(tmpSql, setupSql, "utf8");

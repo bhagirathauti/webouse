@@ -3,6 +3,7 @@ import { getDb, type DbClient } from "@/db";
 import { outboxEvents } from "@/db/schema";
 import { getProviders, type ProviderRegistry } from "@/providers";
 import { enforceSubscriptionGraceAndExpiry } from "@/modules/billing";
+import { runAutoTranslateEstablishment, type AutoTranslateJobPayload } from "@/modules/translation";
 import { logger } from "@/lib/logging";
 
 const MAX_ATTEMPTS = 5;
@@ -69,6 +70,20 @@ export async function processPendingOutboxBatch(options?: {
         });
       } else if (item.kind === "billing_reconcile") {
         await enforceSubscriptionGraceAndExpiry(now, db);
+      } else if (item.kind === "auto_translate") {
+        const p = item.payload as unknown as AutoTranslateJobPayload;
+        const res = await runAutoTranslateEstablishment({
+          tenantId: p.tenantId,
+          establishmentId: p.establishmentId,
+          targetLocales: p.targetLocales,
+          force: p.force,
+          db,
+          provider: providers.translation,
+        });
+        logger.info("Auto-translated establishment content", {
+          establishmentId: p.establishmentId,
+          ...res,
+        });
       }
 
       await db

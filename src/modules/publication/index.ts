@@ -25,10 +25,14 @@ import { BusinessRuleError, ConflictError, NotFoundError } from "@/lib/errors";
 import { buildPublicCacheTag, buildPublicCacheUrls } from "@/lib/cache";
 import { canonicalJsonStringify, hashToken, randomToken, sha256Hex } from "@/lib/security";
 import type { Locale } from "@/lib/validation";
+import { isSupportedLocale } from "@/lib/i18n/locales";
 import type { EstablishmentScope } from "@/lib/authz";
 import { assertSubscriptionEntitled } from "@/modules/establishments";
 import { recordAudit } from "@/modules/audit";
+import { enqueueAutoTranslate } from "@/modules/translation";
 import { getProviders } from "@/providers";
+
+import { getTemplate, isValidTemplateId, type TemplateId } from "@/lib/templates";
 
 export interface PublicSnapshotV1 {
   schemaVersion: 1;
@@ -39,6 +43,7 @@ export interface PublicSnapshotV1 {
   publishedAt: string;
   contact: {
     phone: string;
+    whatsappNumber?: string;
     email: string;
     addressLine: string;
     city: string;
@@ -52,7 +57,10 @@ export interface PublicSnapshotV1 {
     authority: string;
   };
   branding: {
+    templateId?: TemplateId;
     brandColor: string;
+    secondaryColor?: string;
+    accentColor?: string;
     defaultLocale: Locale;
     enabledLocales: Locale[];
     logoUrl: string | null;
@@ -66,6 +74,7 @@ export interface PublicSnapshotV1 {
       description: string;
       addressDisplay: string;
       notes: string;
+      isAutoTranslated?: boolean;
     }
   >;
   hours: Array<{
@@ -166,9 +175,7 @@ export async function buildDraftSnapshot(
   const settings = settingsRows[0];
   const defaultLocale = (settings?.defaultLocale ?? "en") as Locale;
   const enabledLocales = (
-    (settings?.enabledLocales as Locale[] | undefined)?.filter((l) =>
-      ["en", "mr", "hi"].includes(l)
-    ) ?? ["en", "mr", "hi"]
+    (settings?.enabledLocales as string[] | undefined)?.filter(isSupportedLocale) ?? ["en", "mr", "hi"]
   ) as Locale[];
 
   const mediaById = new Map(publicMedia.map((m) => [m.id, m]));
@@ -177,20 +184,23 @@ export async function buildDraftSnapshot(
   const heroAsset = settings?.heroAssetId ? mediaById.get(settings.heroAssetId) : undefined;
 
   const missingTranslations: Array<{ locale: Locale; entity: string; message: string }> = [];
+  const estEnFallback = estTrans.find((x) => x.locale === "en");
+  const enAddressFallback =
+    estEnFallback?.addressDisplay ||
+    [est.addressLine, est.city, est.state, est.pincode].filter(Boolean).join(", ");
 
   const localesMap: PublicSnapshotV1["locales"] = {};
   for (const loc of enabledLocales) {
     const t = estTrans.find((x) => x.locale === loc);
     localesMap[loc] = {
-      displayName: t?.displayName || (loc === "en" ? est.displayName : ""),
-      tagline: t?.tagline || "",
-      description: t?.description || "",
-      addressDisplay:
-        t?.addressDisplay ||
-        (loc === "en" ? [est.addressLine, est.city, est.state, est.pincode].filter(Boolean).join(", ") : ""),
-      notes: t?.notes || "",
+      displayName: t?.displayName || estEnFallback?.displayName || est.displayName,
+      tagline: t?.tagline || estEnFallback?.tagline || "",
+      description: t?.description || estEnFallback?.description || "",
+      addressDisplay: t?.addressDisplay || enAddressFallback,
+      notes: t?.notes || estEnFallback?.notes || "",
+      isAutoTranslated: Boolean(t?.isAutoTranslated),
     };
-    if (!localesMap[loc]!.displayName) {
+    if (!t?.displayName) {
       missingTranslations.push({
         locale: loc,
         entity: "establishment",
@@ -201,11 +211,12 @@ export async function buildDraftSnapshot(
 
   const sortedCats = [...catRows].sort((a, b) => a.sortOrder - b.sortOrder);
   const snapshotCats = sortedCats.map((c) => {
+    const enCat = catTrans.find((x) => x.categoryId === c.id && x.locale === "en");
     const names: Record<string, string> = {};
     for (const loc of enabledLocales) {
       const t = catTrans.find((x) => x.categoryId === c.id && x.locale === loc);
-      names[loc] = t?.name || "";
-      if (!names[loc] && loc === defaultLocale) {
+      names[loc] = t?.name || enCat?.name || c.slug;
+      if (!t?.name && loc === defaultLocale) {
         missingTranslations.push({
           locale: loc,
           entity: `rate_category:${c.slug}`,
@@ -218,11 +229,15 @@ export async function buildDraftSnapshot(
 
   const sortedRates = [...rateRows].sort((a, b) => a.sortOrder - b.sortOrder);
   const snapshotRates = sortedRates.map((r) => {
+    const enRate = rateTrans.find((x) => x.rateId === r.id && x.locale === "en");
     const translations: Record<string, { name: string; notes: string }> = {};
     for (const loc of enabledLocales) {
       const t = rateTrans.find((x) => x.rateId === r.id && x.locale === loc);
-      translations[loc] = { name: t?.name || "", notes: t?.notes || "" };
-      if (!translations[loc]!.name) {
+      translations[loc] = {
+        name: t?.name || enRate?.name || "",
+        notes: t?.notes || enRate?.notes || "",
+      };
+      if (!t?.name) {
         missingTranslations.push({
           locale: loc,
           entity: `rate:${r.id}`,
@@ -242,6 +257,8 @@ export async function buildDraftSnapshot(
     };
   });
 
+  const resolvedTemplate = getTemplate(isValidTemplateId(settings?.templateId) ? settings!.templateId : "clinical-calm");
+
   // Strictly whitelisted public snapshot — NO verification docs, NO billing/invoice data, NO internal IDs of users
   const snapshot: PublicSnapshotV1 = {
     schemaVersion: 1,
@@ -252,6 +269,7 @@ export async function buildDraftSnapshot(
     publishedAt,
     contact: {
       phone: est.contactVisibility ? est.phone : "",
+      whatsappNumber: est.contactVisibility ? (est.whatsappNumber || est.phone) : "",
       email: est.contactVisibility ? est.email : "",
       addressLine: est.addressLine,
       city: est.city,
@@ -265,7 +283,10 @@ export async function buildDraftSnapshot(
       authority: est.authority,
     },
     branding: {
-      brandColor: settings?.brandColor ?? "#0f766e",
+      templateId: resolvedTemplate.id,
+      brandColor: settings?.brandColor ?? resolvedTemplate.colors.primary,
+      secondaryColor: settings?.secondaryColor ?? resolvedTemplate.colors.secondary,
+      accentColor: settings?.accentColor ?? resolvedTemplate.colors.accent,
       defaultLocale,
       enabledLocales,
       logoUrl: logoAsset ? storage.getPublicUrl(logoAsset.storageKey) : null,
@@ -331,10 +352,13 @@ export function evaluatePublishChecklist(built: Awaited<ReturnType<typeof buildD
   if (est.siteState === "suspended") {
     blockers.push({ code: "SITE_SUSPENDED", message: "Establishment is suspended by platform moderation." });
   }
-  if (est.verificationState !== "approved") {
-    blockers.push({
-      code: "VERIFICATION_REQUIRED",
-      message: `Verification status is '${est.verificationState}'. Platform approval is required before publishing.`,
+  if (est.verificationState === "suspended") {
+    blockers.push({ code: "VERIFICATION_SUSPENDED", message: "Establishment verification is suspended by platform moderation." });
+  } else if (est.verificationState !== "approved") {
+    // Self-service publishing enabled: verification is optional and does not block publishing
+    warnings.push({
+      code: "VERIFICATION_OPTIONAL",
+      message: `Optional verification status is '${est.verificationState}'. You can publish right away without waiting for platform approval.`,
     });
   }
 
@@ -362,10 +386,20 @@ export function evaluatePublishChecklist(built: Awaited<ReturnType<typeof buildD
   }
 
   if (missingTranslations.length > 0) {
-    blockers.push({
-      code: "MISSING_TRANSLATIONS",
-      message: `${missingTranslations.length} required translation field(s) are missing across enabled locales.`,
-    });
+    const defaultMissing = missingTranslations.filter((m) => m.locale === snapshot.branding.defaultLocale);
+    const otherMissing = missingTranslations.filter((m) => m.locale !== snapshot.branding.defaultLocale);
+    if (defaultMissing.length > 0) {
+      blockers.push({
+        code: "MISSING_TRANSLATIONS",
+        message: `${defaultMissing.length} required field(s) are missing in default locale '${snapshot.branding.defaultLocale}'.`,
+      });
+    }
+    if (otherMissing.length > 0) {
+      warnings.push({
+        code: "TRANSLATIONS_PENDING",
+        message: `${otherMissing.length} translation field(s) are queued for automatic translation and will fall back to English until completed.`,
+      });
+    }
   }
 
   return {
@@ -540,6 +574,14 @@ export async function publishEstablishment(
       dedupeKey: `email:published:${scope.establishmentId}:${revisionId}`,
       state: "pending",
     });
+
+    if (built.missingTranslations.length > 0) {
+      await enqueueAutoTranslate(tx as unknown as DbClient, {
+        tenantId: scope.tenantId,
+        establishmentId: scope.establishmentId,
+        reason: `publish:${revisionNo}`,
+      });
+    }
 
     await recordAudit(tx as unknown as DbClient, {
       tenantId: scope.tenantId,

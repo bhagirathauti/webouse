@@ -6,6 +6,7 @@ import type {
   DnsResolver,
   EmailProvider,
   StorageProvider,
+  TranslationProvider,
 } from "@/providers/contracts";
 import { MockBillingProvider } from "@/providers/billing/mock";
 import { RazorpayBillingProvider } from "@/providers/billing/razorpay";
@@ -18,6 +19,11 @@ import {
   LocalCacheInvalidator,
   OriginOnlyCacheInvalidator,
 } from "@/providers/cache";
+import {
+  DisabledTranslationProvider,
+  IndicTrans2TranslationProvider,
+  MockTranslationProvider,
+} from "@/providers/translation";
 
 export interface ProviderRegistry {
   billing: BillingProvider;
@@ -25,6 +31,7 @@ export interface ProviderRegistry {
   email: EmailProvider;
   dns: DnsResolver;
   cache: CacheInvalidator;
+  translation: TranslationProvider;
 }
 
 export function createProviders(env: AppEnv): ProviderRegistry {
@@ -117,7 +124,22 @@ export function createProviders(env: AppEnv): ProviderRegistry {
     cache = new LocalCacheInvalidator();
   }
 
-  return { billing, storage, email, dns, cache };
+  // Translation (self-hosted IndicTrans2 in prod; deterministic mock in dev/test)
+  let translation: TranslationProvider;
+  if (env.TRANSLATION_PROVIDER === "indictrans2") {
+    translation = new IndicTrans2TranslationProvider({
+      baseUrl: env.INDICTRANS2_URL,
+      apiKey: env.INDICTRANS2_API_KEY,
+      timeoutMs: env.TRANSLATION_TIMEOUT_MS,
+    });
+  } else if (env.TRANSLATION_PROVIDER === "disabled") {
+    translation = new DisabledTranslationProvider();
+  } else {
+    if (isProd) throw new Error("Mock translation provider is forbidden in production");
+    translation = new MockTranslationProvider();
+  }
+
+  return { billing, storage, email, dns, cache, translation };
 }
 
 let cachedRegistry: ProviderRegistry | null = null;

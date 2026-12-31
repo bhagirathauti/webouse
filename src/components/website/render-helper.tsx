@@ -85,5 +85,11 @@ export async function renderTenantSection(
     notFound();
   }
 
-  return <TenantSiteView snapshot={snap} locale={localeParam as Locale} section={section} />;
+  // Keep every template strictly single-page: redirect legacy sub-route paths to smooth-scroll anchors
+  if (section !== "home") {
+    const anchor = section === "about" && snap.facilities.length === 0 ? "home" : section;
+    redirect(`/${localeParam}#${anchor}`);
+  }
+
+  return <TenantSiteView snapshot={snap} locale={localeParam as Locale} section="home" />;
 }

@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Plus, Building2, ArrowRight } from "lucide-react";
 import { Alert, Badge, Button, Card, Input, Label, Select } from "@/components/ui";
+import { TemplatePicker } from "@/components/dashboard/TemplatePicker";
+import type { TemplateId } from "@/lib/templates";
 
 interface OrgSummary {
   id: string;
@@ -50,8 +52,10 @@ export function DashboardHome({
     city: "",
     addressLine: "",
     phone: "",
+    whatsappNumber: "",
     publicRegistrationNumber: "",
     authority: "",
+    templateId: "clinical-calm" as TemplateId,
   });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -250,11 +254,21 @@ export function DashboardHome({
               />
             </div>
             <div>
-              <Label htmlFor="est-phone">Public phone</Label>
+              <Label htmlFor="est-phone">Public phone (floating red Call button)</Label>
               <Input
                 id="est-phone"
+                placeholder="+91 98000 00000"
                 value={estForm.phone}
                 onChange={(e) => setEstForm({ ...estForm, phone: e.target.value })}
+              />
+            </div>
+            <div>
+              <Label htmlFor="est-wa">WhatsApp number (optional, defaults to phone)</Label>
+              <Input
+                id="est-wa"
+                placeholder="+91 98000 00000"
+                value={estForm.whatsappNumber}
+                onChange={(e) => setEstForm({ ...estForm, whatsappNumber: e.target.value })}
               />
             </div>
             <div>
@@ -271,6 +285,13 @@ export function DashboardHome({
                 id="est-auth"
                 value={estForm.authority}
                 onChange={(e) => setEstForm({ ...estForm, authority: e.target.value })}
+              />
+            </div>
+            <div className="sm:col-span-2 pt-2 space-y-2">
+              <Label>Choose your design template (10 generic templates — switch anytime, same data works everywhere)</Label>
+              <TemplatePicker
+                value={estForm.templateId}
+                onChange={(tpl) => setEstForm({ ...estForm, templateId: tpl.id })}
               />
             </div>
             <div className="sm:col-span-2 flex gap-2">

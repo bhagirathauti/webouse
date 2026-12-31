@@ -35,6 +35,7 @@
     "db:seed": "tsx src/db/seed.ts",
     "db:reset:dev": "tsx scripts/reset-dev.ts",
     "staff:grant": "tsx scripts/grant-staff.ts",
+    "demo:translate-all": "tsx scripts/enable-all-locales-demos.ts",
     "check": "pnpm lint && pnpm typecheck && pnpm test:unit",
     "dev:bootstrap": "tsx scripts/dev-bootstrap.ts",
     "prod:preflight": "tsx scripts/prod-preflight.ts"

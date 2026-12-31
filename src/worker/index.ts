@@ -1,4 +1,7 @@
 import "dotenv/config";
+import fs from "node:fs";
+import path from "node:path";
+import dotenv from "dotenv";
 import PgBoss from "pg-boss";
 import { getEnv } from "@/lib/env";
 import { logger } from "@/lib/logging";
@@ -6,11 +9,23 @@ import { closeDbPool } from "@/db";
 import { processPendingOutboxBatch } from "./outbox";
 import { enforceSubscriptionGraceAndExpiry } from "@/modules/billing";
 
+// Load .env.local in non-production environments so `pnpm worker` matches `pnpm dev`
+if (process.env.APP_ENV !== "production" && process.env.NODE_ENV !== "production") {
+  const envLocalPath = path.resolve(process.cwd(), ".env.local");
+  if (fs.existsSync(envLocalPath)) {
+    const parsed = dotenv.parse(fs.readFileSync(envLocalPath, "utf8"));
+    for (const [k, v] of Object.entries(parsed)) {
+      if (process.env[k] === undefined) process.env[k] = v;
+    }
+  }
+}
+
 async function startWorker() {
   const env = getEnv();
   const boss = new PgBoss({
     connectionString: env.DATABASE_URL,
     schema: "pgboss",
+    migrate: false,
   });
 
   boss.on("error", (err) => {
@@ -23,9 +38,7 @@ async function startWorker() {
     appEnv: env.APP_ENV,
   });
 
-  await boss.createQueue("outbox-dispatch");
-  await boss.createQueue("billing-grace-check");
-
+  // Queues and schedules are created during `pnpm db:migrate` under the migrator role
   await boss.work("outbox-dispatch", async () => {
     const res = await processPendingOutboxBatch({ limit: env.JOB_CONCURRENCY * 5 });
     if (res.processed > 0 || res.failed > 0) {
@@ -39,10 +52,6 @@ async function startWorker() {
       logger.info("Expired grace/cancelled subscriptions", res);
     }
   });
-
-  // Schedule recurring maintenance jobs
-  await boss.schedule("outbox-dispatch", "* * * * *");
-  await boss.schedule("billing-grace-check", "0 * * * *");
 
   // Run one immediate drain on startup
   await processPendingOutboxBatch({ limit: 25 }).catch((err) =>

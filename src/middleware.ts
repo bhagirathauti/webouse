@@ -120,13 +120,10 @@ export function middleware(req: NextRequest) {
     requestHeaders.set("x-niventra-internal-rewrite", internalKey);
   }
 
-  // Always preserve incoming Host on rewrite URL to avoid Next.js self-proxy mismatch
-  const incomingHostWithPort = req.headers.get("host");
+  // Keep rewrites strictly internal (never overwrite url.host with tenant hostname,
+  // otherwise Next.js attempts an external HTTP proxy / DNS lookup that fails with ENOTFOUND on *.localhost).
   const buildRewriteUrl = (targetPathname: string) => {
     const url = req.nextUrl.clone();
-    if (incomingHostWithPort) {
-      url.host = incomingHostWithPort;
-    }
     url.pathname = targetPathname;
     url.search = search;
     return url;

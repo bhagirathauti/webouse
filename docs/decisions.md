@@ -41,3 +41,19 @@
 - **Context**: Local environments may have Docker Compose or native PostgreSQL binaries installed without Docker socket access.
 - **Decision**: Provide `infra/compose.dev.yaml` as the reference container environment and support native PostgreSQL (`initdb`/`pg_ctl` into `.local-pgdata` on port 5433) automatically in `pnpm dev:bootstrap` when Docker is unavailable or not configured.
 - **Consequences**: Reliable one-command bootstrap and real PostgreSQL integration tests in both Docker and native environments.
+
+## ADR-008: Self-Service Publishing Without Mandatory Platform Approval
+- **Status**: Accepted
+- **Context**: Founder decided onboarding should be fully self-service ("anyone can come and make a website for their establishment here") without waiting in a manual platform approval queue before publishing.
+- **Decision**: Removed the `VERIFICATION_REQUIRED` blocker from `evaluatePublishChecklist()` in `src/modules/publication/index.ts`. Verification evidence upload and `/platform` review remain available as optional workflows, and emergency moderation suspension (`siteState === "suspended"` or `verificationState === "suspended"`) still blocks publishing.
+- **Consequences**: Establishments can create, preview, subscribe, and publish immediately; abuse reports and audited suspension remain available to moderate misuse.
+
+## ADR-009: Async Auto-Translation Across All 22 Scheduled Indian Languages via IndicTrans2
+- **Status**: Accepted
+- **Context**: Founder requested zero manual translation entry — owners write once in English and websites automatically support all 22 official (Eighth Schedule) languages of India at zero per-character API cost.
+- **Decision**:
+  - Expand `LOCALES` and DB `CHECK` constraints across all translation tables to English + all 22 scheduled Indian languages (23 locales total), with RTL rendering (`dir="rtl"`) for Urdu (`ur`), Kashmiri (`ks`), and Sindhi (`sd`).
+  - Add a `TranslationProvider` adapter (`indictrans2` self-hosted FastAPI/Docker sidecar under `infra/indictrans2/`, `disabled`, and dev/test-only `mock` — `mock` rejected in production by fail-closed env validation).
+  - Run translation **asynchronously in the `pg-boss` worker** via `outbox_events` (`kind = "auto_translate"`), never synchronously during patient page loads. Public websites still read exclusively from immutable `site_revisions.snapshot_json`.
+  - Track `source_hash` and `is_auto_translated` per tenant-scoped translation row: unchanged English strings are never re-translated, manual owner overrides (`is_auto_translated = false`) are preserved unless explicitly forced, and auto-translated pages display a subtle accuracy notice.
+- **Consequences**: Zero runtime translation latency, zero per-character SaaS translation bill (MIT-licensed weights), full data privacy, and clean fallback to English while background jobs finish. Requires deploying the `infra/indictrans2` sidecar (with free HF token) in production or setting `TRANSLATION_PROVIDER=disabled`.

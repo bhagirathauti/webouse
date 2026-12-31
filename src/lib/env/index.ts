@@ -67,6 +67,12 @@ const baseSchema = z.object({
   SMTP_SECURE: booleanString.default("false"),
   EMAIL_FROM: z.string().email().default("no-reply@niventra.example.test"),
 
+  TRANSLATION_PROVIDER: z.enum(["mock", "indictrans2", "disabled"]).default("mock"),
+  INDICTRANS2_URL: z.string().optional().default(""),
+  INDICTRANS2_API_KEY: z.string().optional().default(""),
+  TRANSLATION_TIMEOUT_MS: positiveInt.max(180000).default(60000),
+  AUTO_TRANSLATE_ENABLED: booleanString.default("true"),
+
   ACME_EMAIL: z.string().optional().default(""),
   ACME_CA: z.enum(["staging", "production"]).optional().default("staging"),
 
@@ -243,6 +249,30 @@ export function validateEnv(raw: Record<string, string | undefined>): {
       }
       if (!env.SMTP_SECURE) {
         errors.push("SMTP_SECURE must be true in production");
+      }
+    }
+
+    // Translation fail-closed
+    if (env.TRANSLATION_PROVIDER === "mock") {
+      errors.push(
+        "TRANSLATION_PROVIDER 'mock' is forbidden in production; use 'indictrans2' or 'disabled'"
+      );
+    }
+    if (env.TRANSLATION_PROVIDER === "indictrans2") {
+      if (!env.INDICTRANS2_URL || PLACEHOLDER_RE.test(env.INDICTRANS2_URL)) {
+        errors.push("INDICTRANS2_URL is required when TRANSLATION_PROVIDER=indictrans2");
+      } else {
+        try {
+          const parsedUrl = new URL(env.INDICTRANS2_URL);
+          if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
+            errors.push("INDICTRANS2_URL must use http:// or https://");
+          }
+        } catch {
+          errors.push("INDICTRANS2_URL must be a valid URL");
+        }
+      }
+      if (env.INDICTRANS2_API_KEY && PLACEHOLDER_RE.test(env.INDICTRANS2_API_KEY)) {
+        errors.push("INDICTRANS2_API_KEY contains a placeholder value");
       }
     }
 

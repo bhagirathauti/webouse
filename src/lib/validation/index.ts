@@ -1,7 +1,7 @@
 import { z } from "zod";
+import { LOCALES, getLocaleMeta, type Locale } from "@/lib/i18n/locales";
 
-export const LOCALES = ["en", "mr", "hi"] as const;
-export type Locale = (typeof LOCALES)[number];
+export { LOCALES, type Locale };
 
 export const ESTABLISHMENT_TYPES = [
   "hospital",
@@ -169,13 +169,22 @@ export function parseInrToPaise(input: string | number): number {
 
 export function formatPaiseToInr(paise: number, locale: Locale = "en"): string {
   const rupees = paise / 100;
-  const intlLocale = locale === "mr" ? "mr-IN" : locale === "hi" ? "hi-IN" : "en-IN";
-  return new Intl.NumberFormat(intlLocale, {
-    style: "currency",
-    currency: "INR",
-    minimumFractionDigits: paise % 100 === 0 ? 0 : 2,
-    maximumFractionDigits: 2,
-  }).format(rupees);
+  const intlLocale = getLocaleMeta(locale).intlTag;
+  try {
+    return new Intl.NumberFormat(intlLocale, {
+      style: "currency",
+      currency: "INR",
+      minimumFractionDigits: paise % 100 === 0 ? 0 : 2,
+      maximumFractionDigits: 2,
+    }).format(rupees);
+  } catch {
+    return new Intl.NumberFormat("en-IN", {
+      style: "currency",
+      currency: "INR",
+      minimumFractionDigits: paise % 100 === 0 ? 0 : 2,
+      maximumFractionDigits: 2,
+    }).format(rupees);
+  }
 }
 
 /**

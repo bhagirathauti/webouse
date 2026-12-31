@@ -27,6 +27,7 @@ import { hashToken, randomToken } from "@/lib/security";
 import type { EstablishmentScope } from "@/lib/authz";
 import { bumpDraftVersion } from "@/modules/establishments";
 import { recordAudit } from "@/modules/audit";
+import { enqueueAutoTranslate } from "@/modules/translation";
 
 const MAX_CSV_BYTES = 1024 * 1024; // 1 MiB
 const MAX_CSV_ROWS = 500;
@@ -120,6 +121,13 @@ export async function createRateCategory(
     }
 
     const draftVersion = await bumpDraftVersion(tx as unknown as DbClient, scope.tenantId, scope.establishmentId);
+    if (parsed.translations.some((t) => t.locale === "en")) {
+      await enqueueAutoTranslate(tx as unknown as DbClient, {
+        tenantId: scope.tenantId,
+        establishmentId: scope.establishmentId,
+        reason: "rate_category_created",
+      });
+    }
     await recordAudit(tx as unknown as DbClient, {
       tenantId: scope.tenantId,
       establishmentId: scope.establishmentId,
@@ -276,6 +284,13 @@ export async function createRate(
     }
 
     const draftVersion = await bumpDraftVersion(tx as unknown as DbClient, scope.tenantId, scope.establishmentId);
+    if (parsed.translations.some((t) => t.locale === "en")) {
+      await enqueueAutoTranslate(tx as unknown as DbClient, {
+        tenantId: scope.tenantId,
+        establishmentId: scope.establishmentId,
+        reason: "rate_created",
+      });
+    }
     await recordAudit(tx as unknown as DbClient, {
       tenantId: scope.tenantId,
       establishmentId: scope.establishmentId,

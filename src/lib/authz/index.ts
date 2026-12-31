@@ -44,9 +44,18 @@ export function normalizeMemberRole(role: string): "owner" | "editor" {
 
 export function assertSameOriginMutation(req: Request): void {
   const appUrl = process.env.APP_URL || "http://app.localhost:3000";
-  if (!isAllowedMutationOrigin(req, appUrl)) {
-    throw new ForbiddenError("Cross-origin state-changing request rejected");
+  if (isAllowedMutationOrigin(req, appUrl)) return;
+  if (process.env.APP_ENV !== "production") {
+    const port = new URL(appUrl).port;
+    const portSuffix = port ? `:${port}` : "";
+    if (
+      isAllowedMutationOrigin(req, `http://localhost${portSuffix}`) ||
+      isAllowedMutationOrigin(req, `http://127.0.0.1${portSuffix}`)
+    ) {
+      return;
+    }
   }
+  throw new ForbiddenError("Cross-origin state-changing request rejected");
 }
 
 export async function getOptionalSession(reqHeaders?: Headers): Promise<AuthSessionUser | null> {

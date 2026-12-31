@@ -11,11 +11,24 @@ function createAuth() {
   const isProd = env.APP_ENV === "production";
   const db = getDb();
 
+  const appOrigin = new URL(env.APP_URL).origin;
+  const appPort = new URL(env.APP_URL).port;
+  const portSuffix = appPort ? `:${appPort}` : "";
+  const trustedOrigins = isProd
+    ? [appOrigin]
+    : Array.from(
+        new Set([
+          appOrigin,
+          `http://localhost${portSuffix}`,
+          `http://127.0.0.1${portSuffix}`,
+        ])
+      );
+
   return betterAuth({
     appName: "Niventra Health",
     baseURL: env.BETTER_AUTH_URL,
     secret: env.BETTER_AUTH_SECRET,
-    trustedOrigins: [new URL(env.APP_URL).origin],
+    trustedOrigins,
     database: drizzleAdapter(db, {
       provider: "pg",
       schema: {

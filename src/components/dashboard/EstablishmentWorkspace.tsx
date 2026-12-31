@@ -4,10 +4,14 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Alert, Badge, Button, Card, Input, Label, Select, Textarea } from "@/components/ui";
+import { TemplatePicker } from "@/components/dashboard/TemplatePicker";
+import { getTemplate, type TemplateId } from "@/lib/templates";
 import { formatPaiseToInr, parseInrToPaise } from "@/lib/validation";
+import { LOCALES, LOCALE_META, type Locale } from "@/lib/i18n/locales";
 
 type TabId =
   | "overview"
+  | "design"
   | "profile"
   | "rates"
   | "doctors"
@@ -30,6 +34,7 @@ interface WorkspaceProps {
     pincode: string;
     mapUrl: string;
     phone: string;
+    whatsappNumber: string;
     email: string;
     contactVisibility: boolean;
     publicRegistrationNumber: string;
@@ -38,6 +43,13 @@ interface WorkspaceProps {
     siteState: string;
     draftVersion: number;
     publishedRevisionId: string | null;
+  };
+  siteSettings: {
+    templateId: TemplateId;
+    brandColor: string;
+    secondaryColor: string;
+    accentColor: string;
+    enabledLocales?: Locale[];
   };
   role: "owner" | "editor";
   isDevMockBilling: boolean;
@@ -120,14 +132,24 @@ export function EstablishmentWorkspace(props: WorkspaceProps) {
     city: props.establishment.city,
     pincode: props.establishment.pincode,
     phone: props.establishment.phone,
+    whatsappNumber: props.establishment.whatsappNumber,
     email: props.establishment.email,
     mapUrl: props.establishment.mapUrl,
     publicRegistrationNumber: props.establishment.publicRegistrationNumber,
     authority: props.establishment.authority,
   });
 
-  // Translation form state
-  const [transLocale, setTransLocale] = useState<"en" | "mr" | "hi">("mr");
+  // Template & 3-color theme state
+  const [theme, setTheme] = useState({
+    templateId: props.siteSettings.templateId,
+    brandColor: props.siteSettings.brandColor,
+    secondaryColor: props.siteSettings.secondaryColor,
+    accentColor: props.siteSettings.accentColor,
+  });
+
+  // Translation form state (English-first + auto-translate to all 22 scheduled Indian languages)
+  const [transLocale, setTransLocale] = useState<Locale>("en");
+  const [autoTranslating, setAutoTranslating] = useState(false);
   const [transForm, setTransForm] = useState({
     displayName: "",
     tagline: "",
@@ -208,6 +230,21 @@ export function EstablishmentWorkspace(props: WorkspaceProps) {
     }
   }
 
+  async function handleSaveTheme(e: React.FormEvent) {
+    e.preventDefault();
+    const data = await api("/settings", {
+      method: "PATCH",
+      body: JSON.stringify(theme),
+    });
+    if (data) {
+      setMsg({
+        tone: "success",
+        text: "Template and 3-color theme saved to draft. Generate a preview or publish to update the live site.",
+      });
+      router.refresh();
+    }
+  }
+
   async function handleSaveProfile(e: React.FormEvent) {
     e.preventDefault();
     const data = await api("", {
@@ -233,8 +270,37 @@ export function EstablishmentWorkspace(props: WorkspaceProps) {
       body: JSON.stringify({ locale: transLocale, ...transForm, approved: true }),
     });
     if (data) {
-      setMsg({ tone: "success", text: `Saved '${transLocale}' translation.` });
+      setMsg({
+        tone: "success",
+        text:
+          transLocale === "en"
+            ? "Saved English source. Automatic background translation has been queued."
+            : `Saved manual override for ${LOCALE_META[transLocale].name}. Auto-translate will preserve your edit.`,
+      });
       router.refresh();
+    }
+  }
+
+  async function handleAutoTranslateAll(force = false) {
+    setAutoTranslating(true);
+    setMsg(null);
+    try {
+      const data = await api("/translate-all", {
+        method: "POST",
+        body: JSON.stringify({ enableAllIndianLanguages: true, force }),
+      });
+      if (data) {
+        const res = data as { queued: boolean; targetCount: number; provider: string };
+        setMsg({
+          tone: "success",
+          text: res.queued
+            ? `Enabled all 22 official Indian languages and queued background translation (${res.provider}). Make sure pnpm worker is running.`
+            : "All 22 official Indian languages are enabled (translation job already queued or disabled).",
+        });
+        router.refresh();
+      }
+    } finally {
+      setAutoTranslating(false);
     }
   }
 
@@ -441,10 +507,11 @@ export function EstablishmentWorkspace(props: WorkspaceProps) {
 
   const tabs: Array<{ id: TabId; label: string }> = [
     { id: "overview", label: "Overview & Publish" },
+    { id: "design", label: "Design & Theme" },
     { id: "profile", label: "Profile & Languages" },
     { id: "rates", label: "Rates & CSV" },
     { id: "doctors", label: "Doctors" },
-    { id: "verification", label: "Verification" },
+    { id: "verification", label: "Verification (Optional)" },
     ...(props.role === "owner"
       ? ([
           { id: "domains", label: "Domains" },
@@ -575,6 +642,106 @@ export function EstablishmentWorkspace(props: WorkspaceProps) {
         </div>
       )}
 
+      {tab === "design" && (
+        <Card className="space-y-6">
+          <div>
+            <h2 className="font-semibold text-navy-900">Single-Page Website Template &amp; 3-Color Theme</h2>
+            <p className="text-xs text-slate-600 mt-1">
+              All templates are mobile responsive, use smooth-scrolling single-page section navigation, and include the pulsing red floating Call button (bottom-left) and green WhatsApp button (bottom-right).
+            </p>
+          </div>
+          <form onSubmit={handleSaveTheme} className="space-y-6">
+            <div>
+              <Label>Select template</Label>
+              <TemplatePicker
+                value={theme.templateId}
+                onChange={(tpl) =>
+                  setTheme({
+                    templateId: tpl.id,
+                    brandColor: tpl.colors.primary,
+                    secondaryColor: tpl.colors.secondary,
+                    accentColor: tpl.colors.accent,
+                  })
+                }
+              />
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-3 pt-2 border-t border-slate-100">
+              <div>
+                <Label htmlFor="theme-primary">Primary color</Label>
+                <div className="flex items-center gap-2">
+                  <input
+                    id="theme-primary-picker"
+                    type="color"
+                    value={theme.brandColor}
+                    onChange={(e) => setTheme({ ...theme, brandColor: e.target.value })}
+                    className="h-9 w-11 rounded border border-slate-300 cursor-pointer bg-white"
+                  />
+                  <Input
+                    id="theme-primary"
+                    value={theme.brandColor}
+                    onChange={(e) => setTheme({ ...theme, brandColor: e.target.value })}
+                  />
+                </div>
+              </div>
+              <div>
+                <Label htmlFor="theme-secondary">Secondary color</Label>
+                <div className="flex items-center gap-2">
+                  <input
+                    id="theme-secondary-picker"
+                    type="color"
+                    value={theme.secondaryColor}
+                    onChange={(e) => setTheme({ ...theme, secondaryColor: e.target.value })}
+                    className="h-9 w-11 rounded border border-slate-300 cursor-pointer bg-white"
+                  />
+                  <Input
+                    id="theme-secondary"
+                    value={theme.secondaryColor}
+                    onChange={(e) => setTheme({ ...theme, secondaryColor: e.target.value })}
+                  />
+                </div>
+              </div>
+              <div>
+                <Label htmlFor="theme-accent">Accent color</Label>
+                <div className="flex items-center gap-2">
+                  <input
+                    id="theme-accent-picker"
+                    type="color"
+                    value={theme.accentColor}
+                    onChange={(e) => setTheme({ ...theme, accentColor: e.target.value })}
+                    className="h-9 w-11 rounded border border-slate-300 cursor-pointer bg-white"
+                  />
+                  <Input
+                    id="theme-accent"
+                    value={theme.accentColor}
+                    onChange={(e) => setTheme({ ...theme, accentColor: e.target.value })}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit" disabled={busy}>Save template &amp; colors</Button>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  const preset = getTemplate(theme.templateId);
+                  setTheme({
+                    templateId: preset.id,
+                    brandColor: preset.colors.primary,
+                    secondaryColor: preset.colors.secondary,
+                    accentColor: preset.colors.accent,
+                  });
+                }}
+              >
+                Reset to template defaults
+              </Button>
+            </div>
+          </form>
+        </Card>
+      )}
+
       {tab === "profile" && (
         <div className="grid gap-6 lg:grid-cols-2">
           <Card className="space-y-4">
@@ -607,13 +774,21 @@ export function EstablishmentWorkspace(props: WorkspaceProps) {
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <Label>Phone</Label>
+                  <Label>Phone (Call button)</Label>
                   <Input value={profile.phone} onChange={(e) => setProfile({ ...profile, phone: e.target.value })} />
                 </div>
                 <div>
-                  <Label>Email</Label>
-                  <Input value={profile.email} onChange={(e) => setProfile({ ...profile, email: e.target.value })} />
+                  <Label>WhatsApp number (optional)</Label>
+                  <Input
+                    placeholder="Defaults to phone number"
+                    value={profile.whatsappNumber}
+                    onChange={(e) => setProfile({ ...profile, whatsappNumber: e.target.value })}
+                  />
                 </div>
+              </div>
+              <div>
+                <Label>Email</Label>
+                <Input value={profile.email} onChange={(e) => setProfile({ ...profile, email: e.target.value })} />
               </div>
               <div>
                 <Label>External map URL (https://...)</Label>
@@ -637,49 +812,90 @@ export function EstablishmentWorkspace(props: WorkspaceProps) {
           </Card>
 
           <Card className="space-y-4">
-            <h2 className="font-semibold text-navy-900">Locale Translations (EN / MR / HI)</h2>
-            <p className="text-xs text-slate-600">
-              Runtime machine translation is never used. Review and save each enabled language explicitly.
-            </p>
-            <div className="flex gap-2">
-              {(["en", "mr", "hi"] as const).map((loc) => (
+            <div className="space-y-1">
+              <h2 className="font-semibold text-navy-900">Automatic Indian Languages (AI4Bharat IndicTrans2)</h2>
+              <p className="text-xs text-slate-600">
+                Enter your content in <strong>English</strong> once. Our background worker automatically translates it into all 22 official (Eighth Schedule) languages of India, including RTL scripts (Urdu, Kashmiri, Sindhi).
+              </p>
+            </div>
+
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="text-xs text-slate-700">
+                <span className="font-semibold">
+                  {props.siteSettings.enabledLocales?.length ?? 3} language(s) enabled
+                </span>{" "}
+                — unchanged English text is hash-cached and never re-translated.
+              </div>
+              <div className="flex flex-wrap gap-2">
                 <Button
-                  key={loc}
                   type="button"
                   size="sm"
-                  variant={transLocale === loc ? "navy" : "secondary"}
-                  onClick={() => setTransLocale(loc)}
+                  disabled={busy || autoTranslating}
+                  onClick={() => handleAutoTranslateAll(false)}
                 >
-                  {loc.toUpperCase()}
+                  {autoTranslating ? "Queueing…" : "Auto-translate all 22 Indian languages"}
                 </Button>
-              ))}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  disabled={busy || autoTranslating}
+                  onClick={() => handleAutoTranslateAll(true)}
+                >
+                  Re-translate all
+                </Button>
+              </div>
             </div>
-            <form onSubmit={handleSaveTranslation} className="space-y-3">
+
+            <div className="pt-2 border-t border-slate-200 space-y-3">
+              <p className="text-xs text-slate-600">
+                Edit your <strong>English</strong> source text below, or select any language to spot-edit a medical term manually (manual edits are never overwritten automatically).
+              </p>
               <div>
-                <Label>Display name ({transLocale.toUpperCase()})</Label>
-                <Input
-                  required
-                  value={transForm.displayName}
-                  onChange={(e) => setTransForm({ ...transForm, displayName: e.target.value })}
-                />
+                <Label htmlFor="trans-locale-select">Language</Label>
+                <Select
+                  id="trans-locale-select"
+                  value={transLocale}
+                  onChange={(e) => setTransLocale(e.target.value as Locale)}
+                >
+                  {LOCALES.map((loc) => (
+                    <option key={loc} value={loc}>
+                      {LOCALE_META[loc].name} — {LOCALE_META[loc].nativeName} ({loc.toUpperCase()})
+                    </option>
+                  ))}
+                </Select>
               </div>
-              <div>
-                <Label>Tagline ({transLocale.toUpperCase()})</Label>
-                <Input
-                  value={transForm.tagline}
-                  onChange={(e) => setTransForm({ ...transForm, tagline: e.target.value })}
-                />
-              </div>
-              <div>
-                <Label>Description ({transLocale.toUpperCase()})</Label>
-                <Textarea
-                  rows={3}
-                  value={transForm.description}
-                  onChange={(e) => setTransForm({ ...transForm, description: e.target.value })}
-                />
-              </div>
-              <Button type="submit" disabled={busy}>Approve &amp; save {transLocale.toUpperCase()}</Button>
-            </form>
+              <form onSubmit={handleSaveTranslation} className="space-y-3">
+                <div>
+                  <Label>Display name ({LOCALE_META[transLocale].name})</Label>
+                  <Input
+                    required
+                    value={transForm.displayName}
+                    onChange={(e) => setTransForm({ ...transForm, displayName: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <Label>Tagline ({LOCALE_META[transLocale].name})</Label>
+                  <Input
+                    value={transForm.tagline}
+                    onChange={(e) => setTransForm({ ...transForm, tagline: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <Label>Description ({LOCALE_META[transLocale].name})</Label>
+                  <Textarea
+                    rows={3}
+                    value={transForm.description}
+                    onChange={(e) => setTransForm({ ...transForm, description: e.target.value })}
+                  />
+                </div>
+                <Button type="submit" disabled={busy}>
+                  {transLocale === "en"
+                    ? "Save English source & auto-translate"
+                    : `Save manual override (${LOCALE_META[transLocale].name})`}
+                </Button>
+              </form>
+            </div>
           </Card>
         </div>
       )}
@@ -896,9 +1112,9 @@ export function EstablishmentWorkspace(props: WorkspaceProps) {
 
       {tab === "verification" && (
         <Card className="max-w-xl space-y-4">
-          <h2 className="font-semibold text-navy-900">Establishment Verification Evidence</h2>
+          <h2 className="font-semibold text-navy-900">Establishment Verification Evidence (Optional)</h2>
           <p className="text-sm text-slate-600">
-            Status: <strong>{props.establishment.verificationState}</strong>. Upload private registration proof (PDF, JPEG, PNG, WebP — max 5 MiB). Stored privately; never publicly accessible.
+            Status: <strong>{props.establishment.verificationState}</strong>. Platform approval is <strong>not required</strong> to publish your website. If you wish to submit private registration proof for review (PDF, JPEG, PNG, WebP — max 5 MiB), it is stored privately and never publicly accessible.
           </p>
           {props.role === "owner" ? (
             <form onSubmit={handleEvidenceUpload} className="space-y-4">

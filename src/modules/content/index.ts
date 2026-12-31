@@ -13,9 +13,11 @@ import {
 } from "@/db/schema";
 import { NotFoundError } from "@/lib/errors";
 import { hexColorSchema, LOCALES, localeSchema, type Locale } from "@/lib/validation";
+import { TEMPLATE_IDS } from "@/lib/templates";
 import type { EstablishmentScope } from "@/lib/authz";
 import { bumpDraftVersion } from "@/modules/establishments";
 import { recordAudit } from "@/modules/audit";
+import { enqueueAutoTranslate } from "@/modules/translation";
 
 export const upsertEstTranslationSchema = z.object({
   locale: localeSchema,
@@ -62,11 +64,14 @@ export const facilityInputSchema = z.object({
 });
 
 export const siteSettingsUpdateSchema = z.object({
+  templateId: z.enum(TEMPLATE_IDS).optional(),
   brandColor: hexColorSchema.optional(),
+  secondaryColor: hexColorSchema.optional(),
+  accentColor: hexColorSchema.optional(),
   logoAssetId: z.string().nullable().optional(),
   heroAssetId: z.string().nullable().optional(),
   defaultLocale: localeSchema.optional(),
-  enabledLocales: z.array(localeSchema).min(1).max(3).optional(),
+  enabledLocales: z.array(localeSchema).min(1).max(LOCALES.length).optional(),
 });
 
 export const operatingHoursItemSchema = z.object({
@@ -106,6 +111,7 @@ export async function upsertEstablishmentTranslation(
           description: parsed.description,
           addressDisplay: parsed.addressDisplay,
           notes: parsed.notes,
+          isAutoTranslated: false,
           approvedAt: parsed.approved ? new Date() : null,
           approvedBy: parsed.approved ? scope.user.id : null,
           updatedAt: new Date(),
@@ -122,12 +128,20 @@ export async function upsertEstablishmentTranslation(
         description: parsed.description,
         addressDisplay: parsed.addressDisplay,
         notes: parsed.notes,
+        isAutoTranslated: false,
         approvedAt: parsed.approved ? new Date() : null,
         approvedBy: parsed.approved ? scope.user.id : null,
       });
     }
 
     const draftVersion = await bumpDraftVersion(tx as unknown as DbClient, scope.tenantId, scope.establishmentId);
+    if (parsed.locale === "en") {
+      await enqueueAutoTranslate(tx as unknown as DbClient, {
+        tenantId: scope.tenantId,
+        establishmentId: scope.establishmentId,
+        reason: "est_en_updated",
+      });
+    }
     await recordAudit(tx as unknown as DbClient, {
       tenantId: scope.tenantId,
       establishmentId: scope.establishmentId,
@@ -197,12 +211,14 @@ export async function createDoctor(
 
     const transList = parsed.translations?.length
       ? parsed.translations
-      : LOCALES.map((locale) => ({
-          locale,
-          displayName: parsed.name,
-          qualification: parsed.qualification,
-          speciality: parsed.speciality,
-        }));
+      : [
+          {
+            locale: "en" as const,
+            displayName: parsed.name,
+            qualification: parsed.qualification,
+            speciality: parsed.speciality,
+          },
+        ];
 
     for (const t of transList) {
       await tx.insert(doctorTranslations).values({
@@ -214,10 +230,16 @@ export async function createDoctor(
         displayName: t.displayName || parsed.name,
         qualification: t.qualification || parsed.qualification,
         speciality: t.speciality || parsed.speciality,
+        isAutoTranslated: false,
       });
     }
 
     const draftVersion = await bumpDraftVersion(tx as unknown as DbClient, scope.tenantId, scope.establishmentId);
+    await enqueueAutoTranslate(tx as unknown as DbClient, {
+      tenantId: scope.tenantId,
+      establishmentId: scope.establishmentId,
+      reason: "doctor_created",
+    });
     await recordAudit(tx as unknown as DbClient, {
       tenantId: scope.tenantId,
       establishmentId: scope.establishmentId,
@@ -387,6 +409,11 @@ export async function createFacility(
     }
 
     const draftVersion = await bumpDraftVersion(tx as unknown as DbClient, scope.tenantId, scope.establishmentId);
+    await enqueueAutoTranslate(tx as unknown as DbClient, {
+      tenantId: scope.tenantId,
+      establishmentId: scope.establishmentId,
+      reason: "facility_created",
+    });
     await recordAudit(tx as unknown as DbClient, {
       tenantId: scope.tenantId,
       establishmentId: scope.establishmentId,
@@ -425,7 +452,10 @@ export async function updateSiteSettings(
       await tx
         .update(siteSettings)
         .set({
+          ...(parsed.templateId !== undefined ? { templateId: parsed.templateId } : {}),
           ...(parsed.brandColor !== undefined ? { brandColor: parsed.brandColor } : {}),
+          ...(parsed.secondaryColor !== undefined ? { secondaryColor: parsed.secondaryColor } : {}),
+          ...(parsed.accentColor !== undefined ? { accentColor: parsed.accentColor } : {}),
           ...(parsed.logoAssetId !== undefined ? { logoAssetId: parsed.logoAssetId } : {}),
           ...(parsed.heroAssetId !== undefined ? { heroAssetId: parsed.heroAssetId } : {}),
           ...(parsed.defaultLocale !== undefined ? { defaultLocale: parsed.defaultLocale } : {}),
@@ -438,7 +468,10 @@ export async function updateSiteSettings(
         id: `set_${crypto.randomUUID()}`,
         tenantId: scope.tenantId,
         establishmentId: scope.establishmentId,
-        brandColor: parsed.brandColor ?? "#0f766e",
+        templateId: parsed.templateId ?? "clinical-calm",
+        brandColor: parsed.brandColor ?? "#0E7C86",
+        secondaryColor: parsed.secondaryColor ?? "#14313A",
+        accentColor: parsed.accentColor ?? "#E06C4F",
         logoAssetId: parsed.logoAssetId ?? null,
         heroAssetId: parsed.heroAssetId ?? null,
         defaultLocale: parsed.defaultLocale ?? "en",
@@ -447,6 +480,14 @@ export async function updateSiteSettings(
     }
 
     const draftVersion = await bumpDraftVersion(tx as unknown as DbClient, scope.tenantId, scope.establishmentId);
+    if (parsed.enabledLocales !== undefined) {
+      await enqueueAutoTranslate(tx as unknown as DbClient, {
+        tenantId: scope.tenantId,
+        establishmentId: scope.establishmentId,
+        targetLocales: parsed.enabledLocales.filter((l) => l !== "en"),
+        reason: "locales_updated",
+      });
+    }
     await recordAudit(tx as unknown as DbClient, {
       tenantId: scope.tenantId,
       establishmentId: scope.establishmentId,

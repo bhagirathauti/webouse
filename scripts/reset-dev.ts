@@ -1,6 +1,19 @@
 import "dotenv/config";
+import fs from "node:fs";
+import path from "node:path";
+import dotenv from "dotenv";
 import { sql } from "drizzle-orm";
 import { createDbClient } from "../src/db";
+
+if (process.env.APP_ENV !== "production" && process.env.NODE_ENV !== "production") {
+  const envLocalPath = path.resolve(process.cwd(), ".env.local");
+  if (fs.existsSync(envLocalPath)) {
+    const parsed = dotenv.parse(fs.readFileSync(envLocalPath, "utf8"));
+    for (const [k, v] of Object.entries(parsed)) {
+      if (process.env[k] === undefined) process.env[k] = v;
+    }
+  }
+}
 
 async function run() {
   const appEnv = process.env.APP_ENV || "local";

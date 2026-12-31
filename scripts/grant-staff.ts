@@ -1,8 +1,21 @@
 import "dotenv/config";
 import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import dotenv from "dotenv";
 import { eq } from "drizzle-orm";
 import { createDbClient } from "../src/db";
 import { platformStaff, user } from "../src/db/schema";
+
+if (process.env.APP_ENV !== "production" && process.env.NODE_ENV !== "production") {
+  const envLocalPath = path.resolve(process.cwd(), ".env.local");
+  if (fs.existsSync(envLocalPath)) {
+    const parsed = dotenv.parse(fs.readFileSync(envLocalPath, "utf8"));
+    for (const [k, v] of Object.entries(parsed)) {
+      if (process.env[k] === undefined) process.env[k] = v;
+    }
+  }
+}
 
 async function run() {
   const args = process.argv.slice(2);

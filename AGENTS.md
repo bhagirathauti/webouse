@@ -6,7 +6,7 @@ This file summarizes the non-negotiable architectural, security, and operational
 - **Runtime**: Node.js >= 22 LTS, pnpm >= 10, strict TypeScript (`strict: true`, `noUncheckedIndexedAccess: true`).
 - **Web App**: Next.js 15 App Router (Node runtime, React 19), modular monolith.
 - **UI**: Tailwind CSS v4, shadcn/ui-style primitives, Lucide icons, React Hook Form + Zod.
-- **i18n**: `next-intl` with explicit `/en`, `/mr`, `/hi` public routes; DB-stored approved translations (no runtime machine translation).
+- **i18n**: Explicit locale routes across English + all 22 Eighth Schedule Indian languages (`src/lib/i18n/locales.ts`, RTL for `ur`, `ks`, `sd`); DB-stored translations populated asynchronously via self-hosted AI4Bharat IndicTrans2 sidecar (`pg-boss` worker, `mock` only in dev/test, never runtime machine translation on visitor requests). See ADR-009.
 - **Database**: PostgreSQL + Drizzle ORM + committed SQL migrations (`src/db/migrations`).
 - **Auth**: Better Auth with organization plugin, verified email, sessions, password reset, staff MFA (`twoFactor` plugin).
 - **Storage**: Cloudflare R2 (S3 API) in production; local filesystem adapter strictly under private root in dev/test.

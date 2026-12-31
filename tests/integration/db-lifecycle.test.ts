@@ -57,6 +57,7 @@ import { LocalStorageProvider } from "@/providers/storage/local";
 import { MemoryEmailProvider, clearCapturedEmails, getCapturedEmails } from "@/providers/email";
 import { FixtureDnsResolver } from "@/providers/dns";
 import { LocalCacheInvalidator, clearLocalPurgeLog, getLocalPurgeLog } from "@/providers/cache";
+import { MockTranslationProvider } from "@/providers/translation";
 import sharp from "sharp";
 
 // Load .env.local for local PostgreSQL DSN
@@ -401,7 +402,7 @@ describe("Real PostgreSQL Integration Suite (T02–T19)", () => {
     // Drain outbox via worker handler
     const drained = await processPendingOutboxBatch({
       db,
-      providers: { billing, storage, email, dns, cache },
+      providers: { billing, storage, email, dns, cache, translation: new MockTranslationProvider() },
     });
     expect(drained.processed).toBeGreaterThanOrEqual(2);
     expect(getLocalPurgeLog().length).toBeGreaterThanOrEqual(1);

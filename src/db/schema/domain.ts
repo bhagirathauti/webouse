@@ -15,6 +15,10 @@ import {
 import { sql } from "drizzle-orm";
 import { organization, user } from "./auth";
 
+const LOCALE_SQL_LIST = sql.raw(
+  "'en', 'as', 'bn', 'brx', 'doi', 'gu', 'hi', 'kn', 'ks', 'kok', 'mai', 'ml', 'mni', 'mr', 'ne', 'or', 'pa', 'sa', 'sat', 'sd', 'ta', 'te', 'ur'"
+);
+
 // Platform staff privileges — strictly separate from tenant auth and signup.
 export const platformStaff = pgTable(
   "platform_staff",
@@ -52,6 +56,7 @@ export const establishments = pgTable(
     pincode: text("pincode").notNull().default(""),
     mapUrl: text("map_url").notNull().default(""),
     phone: text("phone").notNull().default(""),
+    whatsappNumber: text("whatsapp_number").notNull().default(""),
     email: text("email").notNull().default(""),
     contactVisibility: boolean("contact_visibility").notNull().default(true),
     publicRegistrationNumber: text("public_registration_number").notNull().default(""),
@@ -104,6 +109,8 @@ export const establishmentTranslations = pgTable(
     description: text("description").notNull().default(""),
     addressDisplay: text("address_display").notNull().default(""),
     notes: text("notes").notNull().default(""),
+    isAutoTranslated: boolean("is_auto_translated").notNull().default(false),
+    sourceHash: text("source_hash"),
     approvedAt: timestamp("approved_at", { withTimezone: true }),
     approvedBy: text("approved_by"),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -115,7 +122,7 @@ export const establishmentTranslations = pgTable(
       foreignColumns: [establishments.tenantId, establishments.id],
       name: "est_trans_tenant_est_fk",
     }).onDelete("cascade"),
-    check("est_trans_locale_chk", sql`${table.locale} IN ('en', 'mr', 'hi')`),
+    check("est_trans_locale_chk", sql`${table.locale} IN (${LOCALE_SQL_LIST})`),
   ]
 );
 
@@ -173,7 +180,7 @@ export const mediaTranslations = pgTable(
       foreignColumns: [mediaAssets.tenantId, mediaAssets.establishmentId, mediaAssets.id],
       name: "media_trans_asset_fk",
     }).onDelete("cascade"),
-    check("media_trans_locale_chk", sql`${table.locale} IN ('en', 'mr', 'hi')`),
+    check("media_trans_locale_chk", sql`${table.locale} IN (${LOCALE_SQL_LIST})`),
   ]
 );
 
@@ -268,6 +275,8 @@ export const doctorTranslations = pgTable(
     displayName: text("display_name").notNull().default(""),
     qualification: text("qualification").notNull().default(""),
     speciality: text("speciality").notNull().default(""),
+    isAutoTranslated: boolean("is_auto_translated").notNull().default(false),
+    sourceHash: text("source_hash"),
   },
   (table) => [
     uniqueIndex("doctor_trans_uidx").on(table.doctorId, table.locale),
@@ -276,7 +285,7 @@ export const doctorTranslations = pgTable(
       foreignColumns: [doctorProfiles.tenantId, doctorProfiles.establishmentId, doctorProfiles.id],
       name: "doctor_trans_fk",
     }).onDelete("cascade"),
-    check("doctor_trans_locale_chk", sql`${table.locale} IN ('en', 'mr', 'hi')`),
+    check("doctor_trans_locale_chk", sql`${table.locale} IN (${LOCALE_SQL_LIST})`),
   ]
 );
 
@@ -312,6 +321,8 @@ export const facilityTranslations = pgTable(
     locale: text("locale").notNull(),
     name: text("name").notNull().default(""),
     description: text("description").notNull().default(""),
+    isAutoTranslated: boolean("is_auto_translated").notNull().default(false),
+    sourceHash: text("source_hash"),
   },
   (table) => [
     uniqueIndex("facility_trans_uidx").on(table.facilityId, table.locale),
@@ -320,7 +331,7 @@ export const facilityTranslations = pgTable(
       foreignColumns: [facilities.tenantId, facilities.establishmentId, facilities.id],
       name: "facility_trans_fk",
     }).onDelete("cascade"),
-    check("facility_trans_locale_chk", sql`${table.locale} IN ('en', 'mr', 'hi')`),
+    check("facility_trans_locale_chk", sql`${table.locale} IN (${LOCALE_SQL_LIST})`),
   ]
 );
 
@@ -377,6 +388,8 @@ export const rateCategoryTranslations = pgTable(
     categoryId: text("category_id").notNull(),
     locale: text("locale").notNull(),
     name: text("name").notNull(),
+    isAutoTranslated: boolean("is_auto_translated").notNull().default(false),
+    sourceHash: text("source_hash"),
   },
   (table) => [
     uniqueIndex("rate_cat_trans_uidx").on(table.categoryId, table.locale),
@@ -385,7 +398,7 @@ export const rateCategoryTranslations = pgTable(
       foreignColumns: [rateCategories.tenantId, rateCategories.establishmentId, rateCategories.id],
       name: "rate_cat_trans_fk",
     }).onDelete("cascade"),
-    check("rate_cat_trans_locale_chk", sql`${table.locale} IN ('en', 'mr', 'hi')`),
+    check("rate_cat_trans_locale_chk", sql`${table.locale} IN (${LOCALE_SQL_LIST})`),
   ]
 );
 
@@ -442,6 +455,8 @@ export const rateTranslations = pgTable(
     locale: text("locale").notNull(),
     name: text("name").notNull(),
     notes: text("notes").notNull().default(""),
+    isAutoTranslated: boolean("is_auto_translated").notNull().default(false),
+    sourceHash: text("source_hash"),
     approvedAt: timestamp("approved_at", { withTimezone: true }),
     approvedBy: text("approved_by"),
   },
@@ -452,7 +467,7 @@ export const rateTranslations = pgTable(
       foreignColumns: [rates.tenantId, rates.establishmentId, rates.id],
       name: "rate_trans_fk",
     }).onDelete("cascade"),
-    check("rate_trans_locale_chk", sql`${table.locale} IN ('en', 'mr', 'hi')`),
+    check("rate_trans_locale_chk", sql`${table.locale} IN (${LOCALE_SQL_LIST})`),
   ]
 );
 
@@ -462,7 +477,10 @@ export const siteSettings = pgTable(
     id: text("id").primaryKey(),
     tenantId: text("tenant_id").notNull(),
     establishmentId: text("establishment_id").notNull(),
-    brandColor: text("brand_color").notNull().default("#0f766e"),
+    templateId: text("template_id").notNull().default("clinical-calm"),
+    brandColor: text("brand_color").notNull().default("#0E7C86"),
+    secondaryColor: text("secondary_color").notNull().default("#14313A"),
+    accentColor: text("accent_color").notNull().default("#E06C4F"),
     logoAssetId: text("logo_asset_id"),
     heroAssetId: text("hero_asset_id"),
     defaultLocale: text("default_locale").notNull().default("en"),
@@ -477,7 +495,7 @@ export const siteSettings = pgTable(
       foreignColumns: [establishments.tenantId, establishments.id],
       name: "site_settings_tenant_est_fk",
     }).onDelete("cascade"),
-    check("site_settings_default_locale_chk", sql`${table.defaultLocale} IN ('en', 'mr', 'hi')`),
+    check("site_settings_default_locale_chk", sql`${table.defaultLocale} IN (${LOCALE_SQL_LIST})`),
   ]
 );
 

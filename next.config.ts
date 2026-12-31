@@ -4,6 +4,7 @@ const nextConfig: NextConfig = {
   output: process.env.NEXT_OUTPUT_STANDALONE === "true" ? "standalone" : undefined,
   poweredByHeader: false,
   reactStrictMode: true,
+  allowedDevOrigins: ["*.localhost", "app.localhost", "127.0.0.1"],
   serverExternalPackages: ["sharp", "pg", "pg-boss", "nodemailer"],
   images: {
     unoptimized: true,

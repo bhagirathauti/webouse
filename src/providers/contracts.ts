@@ -152,3 +152,22 @@ export interface DomainTlsProvider {
   readonly name: "local" | "caddy";
   getExpectedStatus(hostname: string): Promise<{ tlsState: "pending_tls" | "active" | "failed" }>;
 }
+
+export interface TranslateBatchParams {
+  texts: string[];
+  sourceLocale: Locale;
+  targetLocale: Locale;
+}
+
+export interface TranslateBatchResult {
+  translations: string[];
+  model: string;
+  provider: "mock" | "indictrans2" | "disabled";
+}
+
+export interface TranslationProvider {
+  readonly name: "mock" | "indictrans2" | "disabled";
+  translateBatch(params: TranslateBatchParams): Promise<TranslateBatchResult>;
+}
+
+import type { Locale } from "@/lib/i18n/locales";

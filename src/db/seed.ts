@@ -29,6 +29,8 @@ import {
 } from "./schema";
 import { hashPassword } from "better-auth/crypto";
 import { canonicalJsonStringify, sha256Hex } from "../lib/security";
+import { LOCALES } from "../lib/i18n/locales";
+import type { TemplateId } from "../lib/templates";
 import type { PublicSnapshotV1 } from "../modules/publication";
 
 // Load .env.local if present (dev only)
@@ -151,7 +153,10 @@ async function seed() {
       email: string;
       regNo: string;
       authority: string;
+      templateId: TemplateId;
       brandColor: string;
+      secondaryColor: string;
+      accentColor: string;
       doctors: Array<{
         name: string;
         qualification: string;
@@ -209,9 +214,12 @@ async function seed() {
         id: `set_seed_${cfg.slug}`,
         tenantId: cfg.tenantId,
         establishmentId: cfg.estId,
+        templateId: cfg.templateId,
         brandColor: cfg.brandColor,
+        secondaryColor: cfg.secondaryColor,
+        accentColor: cfg.accentColor,
         defaultLocale: "en",
-        enabledLocales: ["en", "mr", "hi"],
+        enabledLocales: [...LOCALES],
       });
 
       for (const loc of ["en", "mr", "hi"] as const) {
@@ -449,9 +457,12 @@ async function seed() {
         },
         registration: { number: cfg.regNo, authority: cfg.authority },
         branding: {
+          templateId: cfg.templateId,
           brandColor: cfg.brandColor,
+          secondaryColor: cfg.secondaryColor,
+          accentColor: cfg.accentColor,
           defaultLocale: "en",
-          enabledLocales: ["en", "mr", "hi"],
+          enabledLocales: [...LOCALES],
           logoUrl: null,
           heroUrl: null,
         },
@@ -528,7 +539,10 @@ async function seed() {
       email: "info@saihospital.example.test",
       regNo: "DEMO-MH-HOSP-0001",
       authority: "Demo Municipal Registry",
-      brandColor: "#0f766e",
+      templateId: "modern-hospital",
+      brandColor: "#101828",
+      secondaryColor: "#0F9D76",
+      accentColor: "#DDF6EE",
       doctors: [
         { name: "Dr. Meera Deshmukh", qualification: "MBBS, MD (Medicine)", speciality: "Internal Medicine", regNo: "DEMO-MMC-101" },
         { name: "Dr. Sameer Joshi", qualification: "MBBS, MS (Ortho)", speciality: "Orthopaedics", regNo: "DEMO-MMC-102" },
@@ -589,7 +603,10 @@ async function seed() {
       email: "desk@patilclinic.example.test",
       regNo: "DEMO-MH-CLN-0002",
       authority: "Demo District Health Office",
-      brandColor: "#1d4ed8",
+      templateId: "gentle-care",
+      brandColor: "#2C5282",
+      secondaryColor: "#4A6B53",
+      accentColor: "#E6D5B8",
       doctors: [
         { name: "Dr. Anil Patil", qualification: "MBBS, DNB (Family Med)", speciality: "Family Medicine", regNo: "DEMO-MMC-201" },
       ],
@@ -639,7 +656,10 @@ async function seed() {
       email: "lab@citylab.example.test",
       regNo: "DEMO-MH-LAB-0003",
       authority: "Demo Clinical Registry",
-      brandColor: "#0e7490",
+      templateId: "diagnostic-trust",
+      brandColor: "#1D4ED8",
+      secondaryColor: "#0F172A",
+      accentColor: "#059669",
       doctors: [],
       facilities: [
         { category: "collection", en: "Morning Sample Collection", mr: "सकाळचे नमुना संकलन", hi: "सुबह का सैंपल कलेक्शन", descEn: "Illustrative facility entry." },

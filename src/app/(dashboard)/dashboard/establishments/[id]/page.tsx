@@ -4,6 +4,7 @@ import { listRateCategories, listRates } from "@/modules/rates";
 import { buildDraftSnapshot, evaluatePublishChecklist, listRevisions } from "@/modules/publication";
 import { listDomains } from "@/modules/domains";
 import { getSubscriptionAndInvoices } from "@/modules/billing";
+import { getTemplate, isValidTemplateId } from "@/lib/templates";
 import { EstablishmentWorkspace } from "@/components/dashboard/EstablishmentWorkspace";
 
 export const dynamic = "force-dynamic";
@@ -30,6 +31,11 @@ export default async function EstablishmentDetailPage({
   ]);
 
   const checklist = evaluatePublishChecklist(built);
+  const resolvedTpl = getTemplate(
+    isValidTemplateId(built.snapshot.branding.templateId)
+      ? built.snapshot.branding.templateId
+      : "clinical-calm"
+  );
   const isDevMockBilling =
     process.env.APP_ENV !== "production" && process.env.BILLING_PROVIDER !== "razorpay";
 
@@ -48,6 +54,7 @@ export default async function EstablishmentDetailPage({
         pincode: scope.establishment.pincode,
         mapUrl: scope.establishment.mapUrl,
         phone: scope.establishment.phone,
+        whatsappNumber: scope.establishment.whatsappNumber,
         email: scope.establishment.email,
         contactVisibility: scope.establishment.contactVisibility,
         publicRegistrationNumber: scope.establishment.publicRegistrationNumber,
@@ -56,6 +63,13 @@ export default async function EstablishmentDetailPage({
         siteState: scope.establishment.siteState,
         draftVersion: scope.establishment.draftVersion,
         publishedRevisionId: scope.establishment.publishedRevisionId,
+      }}
+      siteSettings={{
+        templateId: resolvedTpl.id,
+        brandColor: built.snapshot.branding.brandColor || resolvedTpl.colors.primary,
+        secondaryColor: built.snapshot.branding.secondaryColor || resolvedTpl.colors.secondary,
+        accentColor: built.snapshot.branding.accentColor || resolvedTpl.colors.accent,
+        enabledLocales: built.snapshot.branding.enabledLocales,
       }}
       role={scope.role}
       isDevMockBilling={isDevMockBilling}
